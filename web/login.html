@@ -1,28 +1,31 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{.Theme}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Sign in</title>
+<meta name="color-scheme" content="{{if eq .Theme "neutral"}}light dark{{else}}light{{end}}">
+<title>Sign in · Project Q&amp;A</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
-<main class="card">
+<body class="login">
+<main class="login-card">
+  <span class="brand-mark" aria-hidden="true"></span>
   <h1>Sign in</h1>
-  <form id="email-form">
+  <p class="muted">Enter your work email and we'll send you a 6-digit code.</p>
+  <form id="email-form" novalidate>
     <label for="email">Work email</label>
     <input id="email" name="email" type="email" autocomplete="email" required>
-    <button type="submit">Email me a code</button>
+    <button type="submit" class="btn btn-primary">Email me a code</button>
   </form>
-  <form id="code-form" hidden>
-    <p id="sent-to"></p>
+  <form id="code-form" hidden novalidate>
+    <p id="sent-to" class="muted"></p>
     <label for="code">6-digit code</label>
     <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
-    <button type="submit">Sign in</button>
-    <button type="button" id="restart" class="link">Use a different email</button>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+    <button type="button" id="restart" class="btn btn-link">Use a different email</button>
   </form>
-  <p id="status" role="status" aria-live="polite"></p>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
 </main>
 <script src="/static/login.js"></script>
 </body>

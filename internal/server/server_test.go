@@ -139,7 +139,7 @@ func TestLoginFlowAndCookie(t *testing.T) {
 	if w.Code != 200 || me.Email != "rev@example.com" {
 		t.Fatalf("me: %d %+v", w.Code, me)
 	}
-	if w := h.do("GET", "/", "", c); w.Code != 200 || !strings.Contains(w.Body.String(), "Signed in") {
+	if w := h.do("GET", "/", "", c); w.Code != 200 || !strings.Contains(w.Body.String(), `id="composer"`) {
 		t.Errorf("app page: %d", w.Code)
 	}
 	if w := h.do("GET", "/login", "", c); w.Code != http.StatusSeeOther {

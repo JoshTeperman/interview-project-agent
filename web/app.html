@@ -1,19 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{.Theme}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Project chat</title>
+<meta name="color-scheme" content="{{if eq .Theme "neutral"}}light dark{{else}}light{{end}}">
+<title>{{if .ProjectName}}{{.ProjectName}} · {{end}}Project Q&amp;A</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
-<main class="card">
-  <h1>Signed in</h1>
-  <p id="who"></p>
-  <p>The chat arrives in a later milestone.</p>
-  <button type="button" id="logout">Sign out</button>
+<body class="app">
+<a class="skip-link" href="#question">Skip to the question box</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div>
+      <p class="eyebrow">Ask about</p>
+      <h1 class="project-name">{{if .ProjectName}}{{.ProjectName}}{{else}}this project{{end}}</h1>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <span id="turns" class="turns" aria-live="polite"></span>
+    <button type="button" id="new-chat" class="btn btn-ghost" aria-label="New conversation"><span class="label-long">New conversation</span><span class="label-short" aria-hidden="true">New</span></button>
+    <button type="button" id="logout" class="btn btn-ghost">Sign out</button>
+  </div>
+</header>
+
+<main id="main" class="main">
+  <div class="column">
+    <section id="empty" class="empty" hidden>
+      <h2>Ask about the code and the thinking behind it</h2>
+      <p class="muted">Answers come from a read-only snapshot of the project: the code, the specs, the decisions log, and the planning and coding sessions. Every answer cites where it came from, and says so when something wasn't recorded.</p>
+      <h3 id="starters-label" class="starters-label">Try one of these</h3>
+      <ul id="starters" class="starters" aria-labelledby="starters-label"></ul>
+    </section>
+    <ol id="thread" class="thread" aria-label="Conversation"></ol>
+  </div>
 </main>
+
+<footer class="composer-area">
+  <div class="column">
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <form id="composer" class="composer" novalidate>
+      <label for="question" class="visually-hidden">Your question</label>
+      <textarea id="question" rows="1" maxlength="{{.MaxChars}}" placeholder="Ask about the code or a decision…" autocomplete="off"></textarea>
+      <button type="submit" id="send" class="btn btn-primary send">Send</button>
+    </form>
+    <p class="hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line<span id="counter" class="counter" aria-live="polite"></span></p>
+  </div>
+</footer>
+<div id="announcer" class="visually-hidden" aria-live="polite"></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

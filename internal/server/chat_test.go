@@ -109,7 +109,7 @@ func newChatHarness(t *testing.T, turnCap int, tweak ...func(*chat.Options)) *ch
 		f(&opts)
 	}
 	c := chat.New(agent.New(snap, 6), prov, qlog, log, opts, nil)
-	s.EnableChat(c, snap.Project.StarterQuestions)
+	s.EnableChat(c, snap.Project.Name, snap.Project.StarterQuestions)
 	return &chatHarness{harness: &harness{h: s.Handler(), mail: m, logs: logs, srv: s, auth: a}, prov: prov, dataDir: dataDir}
 }
 

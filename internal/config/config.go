@@ -17,6 +17,12 @@ import (
 // DefaultModel returns the model used for provider when LLM_MODEL is unset, or "".
 func DefaultModel(provider string) string { return defaultModels[provider] }
 
+// UI themes accepted in UI_THEME.
+const (
+	ThemeNeutral = "neutral"
+	ThemeEnvato  = "envato"
+)
+
 // Provider names accepted in LLM_PROVIDER.
 const (
 	ProviderOpenAI    = "openai"
@@ -75,6 +81,9 @@ type Config struct {
 	ToolOutputMaxChars       int // text one tool call may return to the model
 	OverviewMaxChars         int // size of the snapshot overview in the system prompt
 
+	// UITheme picks the UI palette: "neutral" (default) or "envato" (S-D12, U4).
+	UITheme string
+
 	// TrustForwardedFor makes the client IP come from the last X-Forwarded-For
 	// entry. Enable it only when a trusted reverse proxy (Tailscale Funnel) sets it.
 	TrustForwardedFor bool
@@ -126,6 +135,7 @@ func LoadFrom(getenv func(string) string) (*Config, error) {
 		OverviewMaxChars:         l.int("OVERVIEW_MAX_CHARS", 60000),
 
 		TrustForwardedFor: l.bool("TRUST_FORWARDED_FOR", false),
+		UITheme:           strings.ToLower(l.str("UI_THEME", ThemeNeutral)),
 	}
 
 	if len(c.AllowedDomains) == 0 && len(c.AllowedEmails) == 0 {
@@ -161,6 +171,10 @@ func LoadFrom(getenv func(string) string) (*Config, error) {
 		if v <= 0 {
 			l.fail(name + " must be a positive integer")
 		}
+	}
+
+	if c.UITheme != ThemeNeutral && c.UITheme != ThemeEnvato {
+		l.fail(fmt.Sprintf("UI_THEME must be %q or %q", ThemeNeutral, ThemeEnvato))
 	}
 
 	if c.ToolOutputMaxChars > 0 && c.ToolOutputMaxChars < 2000 {

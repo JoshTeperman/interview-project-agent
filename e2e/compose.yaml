@@ -1,0 +1,68 @@
+# Browser tests for the web UI (M3). Run with ./e2e/run.sh, never directly.
+#
+# Everything runs on one internal Docker network with the gateway isolated:
+# no route to the host or the internet, and no published ports. The app runs
+# the dev server with the tiny-kv fixture and the scripted fake model only.
+name: ipa-e2e
+
+networks:
+  e2e:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  networks: [e2e]
+
+services:
+  webapp:
+    <<: *hardening
+    image: gcr.io/distroless/static-debian12:nonroot
+    command: ["/out/devserver", "-addr", "0.0.0.0:8443", "-tls", "webapp", "-snapshot", "/snapshot", "-step-delay", "250ms"]
+    volumes:
+      - ./out/bin:/out:ro
+      - ../evaluation/fixtures/tiny-kv:/snapshot:ro
+    mem_limit: 256m
+
+  webapp-envato:
+    <<: *hardening
+    image: gcr.io/distroless/static-debian12:nonroot
+    command: ["/out/devserver", "-addr", "0.0.0.0:8443", "-tls", "webapp-envato", "-snapshot", "/snapshot", "-step-delay", "250ms", "-theme", "envato"]
+    volumes:
+      - ./out/bin:/out:ro
+      - ../evaluation/fixtures/tiny-kv:/snapshot:ro
+    mem_limit: 256m
+
+  browser:
+    networks: [e2e]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Pinned by digest (159.0.8154.34). The image's entrypoint already enables
+    # remote debugging on port 9222; that port is reachable only on this network.
+    image: chromedp/headless-shell@sha256:5bb2432d550896f4cb4266c367c48d82e6e2ed61f71ced68687bb175d62ce312
+    # The dev app serves HTTPS with a throwaway self-signed certificate, so the
+    # Secure __Host- session cookie works as in production. Service names avoid
+    # "app" and "dev": Chrome preloads HSTS for those whole TLDs.
+    command: ["--ignore-certificate-errors"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1.0
+    shm_size: 512m
+
+  runner:
+    <<: *hardening
+    image: gcr.io/distroless/static-debian12:nonroot
+    depends_on: [webapp, webapp-envato, browser]
+    command: ["/out/e2e.test", "-test.v", "-test.timeout", "5m"]
+    environment:
+      APP_URL: https://webapp:8443
+      APP_ENVATO_URL: https://webapp-envato:8443
+      BROWSER_HOST: browser:9222
+      ARTIFACTS: /artifacts
+    volumes:
+      - ./out/bin:/out:ro
+      - ./out/artifacts:/artifacts
+    mem_limit: 256m

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -35,13 +36,17 @@ type Server struct {
 	log  *slog.Logger
 	chat *chat.Service // nil until EnableChat
 
+	projectName string // shown in the signed-in UI; set by EnableChat
+	pages       *template.Template
+
 	// Protected is the mux for routes that need a session. Later milestones register chat routes here.
 	Protected *http.ServeMux
 }
 
 // New builds the server. Call Handler to get the root http.Handler.
 func New(cfg *config.Config, a *auth.Service, log *slog.Logger) *Server {
-	s := &Server{cfg: cfg, auth: a, log: log, Protected: http.NewServeMux()}
+	s := &Server{cfg: cfg, auth: a, log: log, Protected: http.NewServeMux(),
+		pages: template.Must(template.ParseFS(web.FS, "*.html"))}
 	s.Protected.HandleFunc("GET /{$}", s.page("app.html"))
 	s.Protected.HandleFunc("GET /api/me", s.handleMe)
 	return s
@@ -117,15 +122,27 @@ func SessionFrom(ctx context.Context) (token string, sess auth.Session, ok bool)
 	return si.token, si.Session, ok
 }
 
+// pageData is what the HTML templates can use. ProjectName is empty on the
+// login page, so nothing about the project shows before sign-in (R1).
+type pageData struct {
+	Theme       string
+	ProjectName string
+	MaxChars    int
+}
+
 func (s *Server) page(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		b, err := web.FS.ReadFile(name)
-		if err != nil {
-			http.Error(w, "not found", http.StatusNotFound)
-			return
+		data := pageData{Theme: s.cfg.UITheme, MaxChars: s.cfg.MaxMessageChars}
+		if name != "login.html" {
+			data.ProjectName = s.projectName
+		}
+		if data.Theme == "" {
+			data.Theme = config.ThemeNeutral
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(b)
+		if err := s.pages.ExecuteTemplate(w, name, data); err != nil {
+			s.log.Error("page_render_failed", "page", name, "error", err.Error())
+		}
 	}
 }
 
