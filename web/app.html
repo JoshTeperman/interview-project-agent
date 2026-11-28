@@ -25,8 +25,15 @@
   </div>
 </header>
 
-<main id="main" class="main">
+<main id="main" class="main" aria-busy="true">
   <div class="column">
+    <div id="loading" class="loading" aria-hidden="true">
+      <span class="shimmer shimmer-title"></span>
+      <span class="shimmer"></span>
+      <span class="shimmer shimmer-short"></span>
+      <span class="shimmer shimmer-card"></span>
+      <span class="shimmer shimmer-card"></span>
+    </div>
     <section id="empty" class="empty" hidden>
       <h2>Ask about the code and the thinking behind it</h2>
       <p class="muted">Answers come from a read-only snapshot of the project: the code, the specs, the decisions log, and the planning and coding sessions. Every answer cites where it came from, and says so when something wasn't recorded.</p>
@@ -43,7 +50,7 @@
     <form id="composer" class="composer" novalidate>
       <label for="question" class="visually-hidden">Your question</label>
       <textarea id="question" rows="1" maxlength="{{.MaxChars}}" placeholder="Ask about the code or a decision…" autocomplete="off"></textarea>
-      <button type="submit" id="send" class="btn btn-primary send">Send</button>
+      <button type="submit" id="send" class="btn btn-primary send"><span class="send-label">Send</span><span class="spinner spinner-on-accent" aria-hidden="true"></span></button>
     </form>
     <p class="hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line<span id="counter" class="counter" aria-live="polite"></span></p>
   </div>

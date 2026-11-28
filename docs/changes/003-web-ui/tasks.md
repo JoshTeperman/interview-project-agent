@@ -5,7 +5,8 @@
 - [x] UI skeleton: header, empty state with starters, thread, live lookups, answer card with citation chips and sources, composer, error and rate-limit states, phone layout, neutral light/dark and Envato themes
 - [x] Dev server with fake model and mailer
 - [x] Browser test harness (isolated network, chromedp, axe) and first passing run
-- [ ] Josh's feedback on the skeleton screenshots
+- [x] Josh's feedback: needs a waiting state. Added: phase label ("Thinking about your question…", then "Looking through the snapshot…"), elapsed seconds after 3 s, placeholder lines in the answer card, a spinner on Send, a page-load placeholder, and spinners on the sign-in buttons
+- [ ] More feedback on the skeleton
 - [ ] Error-state screenshots (rate limit, turn cap, timeout, refusal, conversation reset)
 - [ ] More tests: rate-limit countdown and turn-cap lock in the browser; SSE handler unit tests in `internal/server`
 - [ ] Optional: bundle DM Sans (OFL) for the Envato preset

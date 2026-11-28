@@ -26,6 +26,7 @@ import (
 
 	"github.com/chromedp/cdproto/accessibility"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 	"github.com/chromedp/chromedp/remote"
@@ -95,14 +96,7 @@ func signIn(t *testing.T, base, email string) string {
 		return res
 	}
 	post("/api/auth/request", fmt.Sprintf(`{"email":%q}`, email)).Body.Close()
-	res, err := client.Get(base + "/__dev/code?email=" + email)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var c struct{ Code string }
-	json.NewDecoder(res.Body).Decode(&c)
-	res.Body.Close()
-	res = post("/api/auth/verify", fmt.Sprintf(`{"email":%q,"code":%q}`, email, c.Code))
+	res := post("/api/auth/verify", fmt.Sprintf(`{"email":%q,"code":%q}`, email, devCode(t, base, email)))
 	res.Body.Close()
 	for _, ck := range res.Cookies() {
 		if ck.Name == "__Host-session" {
@@ -299,16 +293,27 @@ func viewport(w, h int64, dark bool) action {
 	)
 }
 
+// devCode reads the latest login code from the dev server. The app sends the
+// code email in the background (001-D11), so it polls until the code exists.
 func devCode(t *testing.T, base, email string) string {
 	t.Helper()
-	res, err := client.Get(base + "/__dev/code?email=" + email)
-	if err != nil {
-		t.Fatal(err)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		res, err := client.Get(base + "/__dev/code?email=" + email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c struct{ Code string }
+		json.NewDecoder(res.Body).Decode(&c)
+		res.Body.Close()
+		if c.Code != "" {
+			return c.Code
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no login code for %s", email)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	defer res.Body.Close()
-	var c struct{ Code string }
-	json.NewDecoder(res.Body).Decode(&c)
-	return c.Code
 }
 
 func browserSignIn(t *testing.T, ctx context.Context, base, email string) {
@@ -376,6 +381,36 @@ func TestBrowser(t *testing.T) {
 		if n := eval[int](t, ctx, `document.querySelectorAll(".starter").length`); n != 3 {
 			t.Errorf("starters = %d", n)
 		}
+		if eval[bool](t, ctx, `!!document.getElementById("loading") || document.getElementById("main").hasAttribute("aria-busy")`) {
+			t.Errorf("page-load placeholder still showing after load")
+		}
+
+		// Waiting state: right after sending, before the first lookup.
+		run(t, ctx, chromedp.SendKeys(chromedp.CSS("#question"), "slow question"), pressEnter(false), chromedp.WaitVisible(chromedp.CSS(".progress")))
+		if v := eval[string](t, ctx, `document.getElementById("question").value`); v != "" {
+			t.Errorf("question box after sending with Enter = %q, want empty", v)
+		}
+		waiting := map[string]string{
+			"phase":        `document.querySelector(".progress .phase").textContent === "Thinking about your question…"`,
+			"placeholder":  `document.querySelectorAll(".progress .placeholder-lines .shimmer").length === 3`,
+			"card busy":    `document.querySelector(".msg-assistant .card").getAttribute("aria-busy") === "true"`,
+			"send busy":    `document.getElementById("send").classList.contains("is-busy") && document.getElementById("send").getAttribute("aria-label") === "Waiting for the answer"`,
+			"send blocked": `document.getElementById("send").disabled`,
+		}
+		for name, js := range waiting {
+			if !eval[bool](t, ctx, js) {
+				t.Errorf("waiting state: %s", name)
+			}
+		}
+		run(t, ctx, chromedp.WaitVisible(chromedp.CSS(".progress .step")))
+		if got := eval[string](t, ctx, `document.querySelector(".progress .phase").textContent`); got != "Looking through the snapshot…" {
+			t.Errorf("phase after a lookup = %q", got)
+		}
+		run(t, ctx, chromedp.WaitVisible(chromedp.CSS(".answer")))
+		if eval[bool](t, ctx, `document.getElementById("send").classList.contains("is-busy") || document.getElementById("send").hasAttribute("aria-label")`) {
+			t.Errorf("send button still busy after the answer")
+		}
+		run(t, ctx, chromedp.Click(chromedp.CSS("#new-chat")), chromedp.WaitVisible(chromedp.CSS("#empty")))
 		axeCheck(t, ctx, "empty")
 
 		// A starter sends immediately; progress shows each lookup as it happens, then the
@@ -399,7 +434,7 @@ func TestBrowser(t *testing.T) {
 			"file chip":       `[...document.querySelectorAll(".answer .cite-file")].some(n => n.textContent.startsWith("docs/decisions-log.md"))`,
 			"sources":         `document.querySelectorAll(".sources .cite-file").length === 2`,
 			"lookups summary": `document.querySelector("details.lookups summary").textContent === "3 lookups"`,
-			"turns":           `document.getElementById("turns").textContent === "39 questions left"`,
+			"turns":           `document.getElementById("turns").textContent === "38 questions left"`,
 			"empty hidden":    `document.getElementById("empty").hidden`,
 			"no raw markdown": `!document.querySelector(".answer").textContent.includes("**")`,
 		}
@@ -412,12 +447,12 @@ func TestBrowser(t *testing.T) {
 
 		// Keyboard: Shift+Enter is a newline, Enter sends.
 		run(t, ctx, chromedp.Focus(chromedp.CSS("#question")), chromedp.SendKeys(chromedp.CSS("#question"), "line one"),
-			chromedp.KeyEvent(kb.Enter, chromedp.KeyModifiers(chromedp.ModifierShift)),
+			pressEnter(true),
 			chromedp.SendKeys(chromedp.CSS("#question"), "please error"))
 		if v := eval[string](t, ctx, `document.getElementById("question").value`); v != "line one\nplease error" {
 			t.Errorf("shift+enter: %q", v)
 		}
-		run(t, ctx, chromedp.KeyEvent(kb.Enter), chromedp.WaitVisible(chromedp.CSS(".card-error")))
+		run(t, ctx, pressEnter(false), chromedp.WaitVisible(chromedp.CSS(".card-error")))
 		if got := eval[string](t, ctx, `document.querySelector(".card-error .error-text").textContent`); !strings.Contains(got, "model service had a problem") {
 			t.Errorf("error card = %q", got)
 		}
@@ -476,17 +511,20 @@ func TestBrowser(t *testing.T) {
 			dark      bool
 			answered  bool
 			loginPage bool
+			waiting   bool
 		}{
-			{"laptop-light-empty", appURL, 1280, 800, false, false, false},
-			{"laptop-light-answer", appURL, 1280, 800, false, true, false},
-			{"laptop-dark-answer", appURL, 1280, 800, true, true, false},
-			{"phone-light-empty", appURL, 390, 844, false, false, false},
-			{"phone-light-answer", appURL, 390, 844, false, true, false},
-			{"phone-dark-answer", appURL, 390, 844, true, true, false},
-			{"phone-light-login", appURL, 390, 844, false, false, true},
-			{"laptop-dark-login", appURL, 1280, 800, true, false, true},
-			{"laptop-envato-answer", appEnvatoURL, 1280, 800, false, true, false},
-			{"phone-envato-answer", appEnvatoURL, 390, 844, false, true, false},
+			{"laptop-light-waiting", appURL, 1280, 800, false, false, false, true},
+			{"phone-dark-waiting", appURL, 390, 844, true, false, false, true},
+			{"laptop-light-empty", appURL, 1280, 800, false, false, false, false},
+			{"laptop-light-answer", appURL, 1280, 800, false, true, false, false},
+			{"laptop-dark-answer", appURL, 1280, 800, true, true, false, false},
+			{"phone-light-empty", appURL, 390, 844, false, false, false, false},
+			{"phone-light-answer", appURL, 390, 844, false, true, false, false},
+			{"phone-dark-answer", appURL, 390, 844, true, true, false, false},
+			{"phone-light-login", appURL, 390, 844, false, false, true, false},
+			{"laptop-dark-login", appURL, 1280, 800, true, false, true, false},
+			{"laptop-envato-answer", appEnvatoURL, 1280, 800, false, true, false, false},
+			{"phone-envato-answer", appEnvatoURL, 390, 844, false, true, false, false},
 		}
 		signedIn := map[string]bool{appURL: true}
 		for _, s := range shots {
@@ -504,7 +542,13 @@ func TestBrowser(t *testing.T) {
 				}
 				showState(t, ctx, s.base, s.answered)
 			}
-			eval[bool](t, ctx, `document.activeElement.blur(); window.scrollTo(0, 0); true`)
+			if s.waiting {
+				// The fake model's "slow" scenario pauses 1.2 s per step; shoot once two lookups show.
+				run(t, ctx, chromedp.SendKeys(chromedp.CSS("#question"), "slow: why fsync on every put?"), pressEnter(false),
+					chromedp.WaitVisible(chromedp.CSS(".progress .step:nth-child(2)")))
+			} else {
+				eval[bool](t, ctx, `document.activeElement.blur(); window.scrollTo(0, 0); true`)
+			}
 			run(t, ctx, chromedp.Sleep(200*time.Millisecond))
 			c, cancel := context.WithTimeout(ctx, 30*time.Second)
 			png, err := chromedp.Run(c, chromedp.CaptureScreenshot())
@@ -515,8 +559,34 @@ func TestBrowser(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(artifacts, s.name+".png"), png, 0o644); err != nil {
 				t.Fatal(err)
 			}
+			if s.waiting {
+				run(t, ctx, chromedp.WaitVisible(chromedp.CSS(".answer"))) // let it finish before the next shot
+			}
 		}
 		noProblems(t, probs, "console")
+	})
+}
+
+// pressEnter sends Enter the way a real keyboard does: one keyDown that
+// carries the text, so a keydown handler's preventDefault stops the newline.
+// (chromedp.KeyEvent sends a separate "char" event, which inserts "\r" even
+// when the page prevents the default.) shift adds the Shift modifier.
+func pressEnter(shift bool) action {
+	return chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
+		var mods int64
+		if shift {
+			mods = int64(chromedp.ModifierShift)
+		}
+		for _, typ := range []input.DispatchKeyEventType{input.DispatchKeyEventTypeKeyDown, input.DispatchKeyEventTypeKeyUp} {
+			p := input.DispatchKeyEventParams{Type: typ, Key: "Enter", Code: "Enter", WindowsVirtualKeyCode: 13, NativeVirtualKeyCode: 13, Modifiers: mods}
+			if typ == input.DispatchKeyEventTypeKeyDown {
+				p.Text, p.UnmodifiedText = "\r", "\r"
+			}
+			if _, err := chromedp.Call(ctx, input.DispatchKeyEvent, p); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

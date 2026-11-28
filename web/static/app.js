@@ -42,6 +42,9 @@ function setTurns(n) {
 function updateControls() {
   const disabled = busy || locked || cooldown !== null;
   sendBtn.disabled = disabled;
+  sendBtn.classList.toggle("is-busy", busy);
+  if (busy) sendBtn.setAttribute("aria-label", "Waiting for the answer");
+  else sendBtn.removeAttribute("aria-label");
   input.disabled = locked;
   $("new-chat").disabled = busy;
   document.querySelectorAll(".starter").forEach((b) => { b.disabled = disabled; });
@@ -246,21 +249,36 @@ function addAssistant() {
   const progress = el("div", "progress");
   const label = el("p", "progress-label");
   label.setAttribute("role", "status");
-  label.append(el("span", "spinner"), el("span", "", "Looking through the snapshot…"));
+  const phase = el("span", "phase", "Thinking about your question…");
+  const elapsed = el("span", "elapsed");
+  elapsed.setAttribute("aria-hidden", "true"); // a ticking number would flood screen readers
+  label.append(el("span", "spinner"), phase, elapsed);
   const steps = el("ol", "steps");
   steps.setAttribute("aria-label", "Lookups so far");
-  progress.append(label, steps);
+  const placeholder = el("div", "placeholder-lines");
+  placeholder.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 3; i += 1) placeholder.append(el("span", "shimmer"));
+  progress.append(label, steps, placeholder);
   card.append(progress);
   li.append(card);
   thread.append(li);
   li.scrollIntoView({ block: "end", behavior: "smooth" });
 
+  const started = Date.now();
+  const timer = window.setInterval(() => {
+    const s = Math.round((Date.now() - started) / 1000);
+    if (s >= 3) elapsed.textContent = ` · ${s}s`;
+  }, 1000);
+  const finish = () => { window.clearInterval(timer); card.removeAttribute("aria-busy"); progress.remove(); };
+
   return {
-    step(step) { steps.append(stepItem(step)); },
-    answer(data) { card.removeAttribute("aria-busy"); progress.remove(); fillAnswer(card, data); },
+    step(step) {
+      phase.textContent = "Looking through the snapshot…";
+      steps.append(stepItem(step));
+    },
+    answer(data) { finish(); fillAnswer(card, data); },
     error(message, retry) {
-      card.removeAttribute("aria-busy");
-      progress.remove();
+      finish();
       card.classList.add("card-error");
       card.append(el("p", "error-text", message));
       if (retry) {
@@ -489,6 +507,9 @@ async function load() {
     if (thread.lastElementChild) thread.lastElementChild.scrollIntoView({ block: "end" });
   } catch (_) {
     syncEmptyState();
+  } finally {
+    $("loading").remove();
+    document.getElementById("main").removeAttribute("aria-busy");
   }
 }
 

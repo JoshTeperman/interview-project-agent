@@ -141,9 +141,40 @@ body.app { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
 /* Progress while the model works */
 .progress { display: flex; flex-direction: column; gap: 8px; }
 .progress-label { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.95rem; margin: 0; }
-.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 0.8s linear infinite; flex: none; }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 0.8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--muted); } }
+.spinner-on-accent { border-color: color-mix(in srgb, var(--accent-text) 30%, transparent); border-top-color: var(--accent-text); }
+.phase { color: var(--text); font-weight: 500; }
+.elapsed { font-variant-numeric: tabular-nums; }
+
+/* Placeholder lines while an answer, or the page, is loading. */
+.placeholder-lines { display: flex; flex-direction: column; gap: 9px; margin-top: 6px; }
+.shimmer { display: block; height: 12px; border-radius: 6px; width: 100%;
+  --shimmer-base: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --shimmer-glow: color-mix(in srgb, var(--text) 3%, var(--surface));
+  background: linear-gradient(90deg, var(--shimmer-base) 0%, var(--shimmer-glow) 50%, var(--shimmer-base) 100%);
+  background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.placeholder-lines .shimmer:nth-child(2) { width: 88%; }
+.placeholder-lines .shimmer:nth-child(3) { width: 62%; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.loading { display: flex; flex-direction: column; gap: 12px; padding: 24px 0; }
+.loading .shimmer-title { height: 28px; width: 70%; }
+.loading .shimmer-short { width: 45%; }
+.loading .shimmer-card { height: 52px; border-radius: var(--radius); }
+
+/* Busy buttons: Send shows only a spinner; sign-in buttons show a spinner and a label. */
+.send { position: relative; min-width: 76px; }
+.send .spinner { display: none; }
+.send.is-busy .send-label { visibility: hidden; }
+.send.is-busy .spinner { display: block; position: absolute; inset: 0; margin: auto; }
+.send.is-busy:disabled { opacity: 1; cursor: progress; }
+.login-card .btn-primary.is-busy { display: inline-flex; align-items: center; justify-content: center; gap: 10px; cursor: progress; }
+.login-card .btn-primary.is-busy:disabled { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; border-top-color: var(--muted); }
+  .shimmer { animation: none; }
+}
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; color: var(--muted); }
 .step { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
 .step::before { content: "✓"; color: var(--accent); font-weight: 700; }
