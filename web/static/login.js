@@ -11,13 +11,23 @@ async function post(path, body) {
 
 async function submit(form, path, body, onOk) {
   const btn = form.querySelector("button[type=submit]");
+  const label = btn.textContent;
   btn.disabled = true; status("");
+  btn.classList.add("is-busy");
+  btn.setAttribute("aria-busy", "true");
+  btn.textContent = form.id === "email-form" ? "Sending…" : "Signing in…";
+  btn.prepend(Object.assign(document.createElement("span"), { className: "spinner spinner-on-accent" }));
   try {
     const { ok, data } = await post(path, body);
     if (ok) onOk(data); else status(data.message || "Something went wrong.", true);
   } catch (_) {
     status("Network error. Check your connection and try again.", true);
-  } finally { btn.disabled = false; }
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-busy");
+    btn.removeAttribute("aria-busy");
+    btn.textContent = label;
+  }
 }
 
 $("email-form").addEventListener("submit", (e) => {

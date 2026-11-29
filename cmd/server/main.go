@@ -68,7 +68,7 @@ func main() {
 	}, nil)
 	go chatSvc.RunPruner(ctx, time.Minute)
 	app := server.New(cfg, authSvc, log)
-	app.EnableChat(chatSvc, snap.Project.StarterQuestions)
+	app.EnableChat(chatSvc, snap.Project.Name, snap.Project.StarterQuestions)
 
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,

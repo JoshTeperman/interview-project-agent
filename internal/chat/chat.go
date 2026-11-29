@@ -60,6 +60,30 @@ func TurnTokenBudget(stepCap, toolOutputMaxChars, maxMessageChars int) int {
 	return (stepCap*toolOutputMaxChars + maxMessageChars) / 3
 }
 
+// Hooks lets the caller take part in a question. All fields are optional
+// except UseTurn.
+type Hooks struct {
+	// UseTurn is called once the request passes every other check; it returns
+	// false when the session's turn cap is spent.
+	UseTurn func() bool
+	// OnStart is called once the question is accepted, before the model runs.
+	// reset says whether this question starts a fresh conversation.
+	OnStart func(reset bool)
+	// OnStep is called after each tool call.
+	OnStep func(agent.Step)
+}
+
+// Exchange is one answered question, kept for redisplay (GET history).
+type Exchange struct {
+	Question          string       `json:"question"`
+	Answer            string       `json:"answer"`
+	Sources           []string     `json:"sources"`
+	Steps             []agent.Step `json:"steps"`
+	CapHit            bool         `json:"cap_hit"`
+	Truncated         bool         `json:"truncated"`
+	ConversationReset bool         `json:"conversation_reset"`
+}
+
 // Answer is a completed question.
 type Answer struct {
 	agent.Turn
@@ -88,6 +112,9 @@ type thread struct {
 	conv      llm.Conversation
 	last      time.Time
 	lastInput int64 // input tokens of the last model call
+
+	exMu      sync.Mutex // guards exchanges only, so History never waits for a running question
+	exchanges []Exchange
 }
 
 // New returns a Service. qlog may be nil. now may be nil (time.Now).
@@ -112,9 +139,8 @@ type Request struct {
 }
 
 // Ask validates req, applies limits, and runs one agent turn in the session's
-// conversation. useTurn is called once the request passes every other check;
-// it returns false when the session's turn cap is spent. onStep may be nil.
-func (s *Service) Ask(ctx context.Context, req Request, useTurn func() bool, onStep func(agent.Step)) (Answer, error) {
+// conversation, calling the hooks along the way.
+func (s *Service) Ask(ctx context.Context, req Request, h Hooks) (Answer, error) {
 	msg := strings.TrimSpace(req.Message)
 	if msg == "" {
 		return Answer{}, ErrEmpty
@@ -134,7 +160,7 @@ func (s *Service) Ask(ctx context.Context, req Request, useTurn func() bool, onS
 		return Answer{}, ErrBusy
 	}
 	defer th.mu.Unlock()
-	if !useTurn() {
+	if !h.UseTurn() {
 		return Answer{}, ErrTurnCap
 	}
 
@@ -143,6 +169,9 @@ func (s *Service) Ask(ctx context.Context, req Request, useTurn func() bool, onS
 		s.reset(th)
 		ans.ConversationReset = true
 	}
+	if h.OnStart != nil {
+		h.OnStart(ans.ConversationReset)
+	}
 	if s.opts.QuestionTimeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, s.opts.QuestionTimeout)
@@ -150,18 +179,24 @@ func (s *Service) Ask(ctx context.Context, req Request, useTurn func() bool, onS
 	}
 
 	start := s.now()
-	turn, err := s.agent.Ask(ctx, th.conv, msg, onStep)
+	turn, err := s.agent.Ask(ctx, th.conv, msg, h.OnStep)
 	if errors.Is(err, llm.ErrContextLength) && !ans.ConversationReset {
 		// The estimate missed; the model call was refused, not billed. Retry once fresh.
 		s.reset(th)
 		ans.ConversationReset = true
-		turn, err = s.agent.Ask(ctx, th.conv, msg, onStep)
+		turn, err = s.agent.Ask(ctx, th.conv, msg, h.OnStep)
 	}
 	latency := time.Since(start)
 	th.last = s.now()
 	ans.Turn = turn
 	if err == nil {
 		th.lastInput = turn.LastInputTokens
+		th.exMu.Lock()
+		th.exchanges = append(th.exchanges, Exchange{
+			Question: msg, Answer: turn.Answer, Sources: turn.Sources, Steps: turn.Steps,
+			CapHit: turn.CapHit, Truncated: turn.Truncated, ConversationReset: ans.ConversationReset,
+		})
+		th.exMu.Unlock()
 	}
 
 	entry := questionlog.Entry{
@@ -228,7 +263,20 @@ func (s *Service) thread(key string) *thread {
 	return th
 }
 
-// Forget drops a session's conversation, for logout.
+// History returns the session's answered questions, oldest first.
+func (s *Service) History(key string) []Exchange {
+	s.mu.Lock()
+	th, ok := s.threads[key]
+	s.mu.Unlock()
+	if !ok {
+		return []Exchange{}
+	}
+	th.exMu.Lock()
+	defer th.exMu.Unlock()
+	return append([]Exchange{}, th.exchanges...)
+}
+
+// Forget drops a session's conversation and history, for logout or "new conversation".
 func (s *Service) Forget(key string) {
 	s.mu.Lock()
 	delete(s.threads, key)
