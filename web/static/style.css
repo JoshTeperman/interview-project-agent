@@ -58,6 +58,16 @@
   }
 }
 
+/* DM Sans (SIL OFL 1.1, see fonts/DM-Sans-OFL.txt), one variable file for all weights.
+   Only the Envato preset uses it, so browsers never download it for the neutral theme. */
+@font-face {
+  font-family: "DM Sans";
+  src: url("/static/fonts/dm-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Optional per-deployment preset (U4): Envato-inspired palette, no logos or licensed fonts. */
 [data-theme="envato"] {
   --bg: #ffffff;
@@ -76,7 +86,7 @@
   --decision-bg: #eefae4;
   --decision-text: #1f4a08;
   --focus: #191919;
-  --font: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   color-scheme: light;
 }
 

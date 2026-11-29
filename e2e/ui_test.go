@@ -531,10 +531,14 @@ func TestBrowser(t *testing.T) {
 			run(t, ctx, viewport(s.w, s.h, s.dark))
 			if s.loginPage {
 				if signedIn[s.base] {
-					run(t, ctx, chromedp.Navigate(s.base+"/"), chromedp.WaitVisible(chromedp.CSS("#logout")), chromedp.Click(chromedp.CSS("#logout")))
+					// Sign out redirects to /login by itself; wait for that instead of navigating
+					// at the same time, which would abort one of the two navigations.
+					run(t, ctx, chromedp.Navigate(s.base+"/"), chromedp.WaitVisible(chromedp.CSS("#logout")), chromedp.Click(chromedp.CSS("#logout")),
+						chromedp.WaitVisible(chromedp.CSS("#email")))
 					signedIn[s.base] = false
+				} else {
+					run(t, ctx, chromedp.Navigate(s.base+"/login"), chromedp.WaitVisible(chromedp.CSS("#email")))
 				}
-				run(t, ctx, chromedp.Navigate(s.base+"/login"), chromedp.WaitVisible(chromedp.CSS("#email")))
 			} else {
 				if !signedIn[s.base] {
 					browserSignIn(t, ctx, s.base, "shots@example.com")
@@ -561,6 +565,14 @@ func TestBrowser(t *testing.T) {
 			}
 			if s.waiting {
 				run(t, ctx, chromedp.WaitVisible(chromedp.CSS(".answer"))) // let it finish before the next shot
+			}
+			// DM Sans is bundled for the Envato preset only.
+			if !s.loginPage {
+				loaded := eval[bool](t, ctx, `document.fonts.ready.then(() => document.fonts.check('16px "DM Sans"') && [...document.fonts].some(f => f.family.replace(/"/g, "") === "DM Sans" && f.status === "loaded"))`, chromedp.EvalAwaitPromise)
+				requested := eval[bool](t, ctx, `performance.getEntriesByType("resource").some(e => e.name.endsWith(".woff2"))`)
+				if envato := s.base == appEnvatoURL; loaded != envato || requested != envato {
+					t.Errorf("%s: DM Sans loaded=%v requested=%v, want %v", s.name, loaded, requested, envato)
+				}
 			}
 		}
 		noProblems(t, probs, "console")

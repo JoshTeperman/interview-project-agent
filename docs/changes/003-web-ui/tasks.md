@@ -9,6 +9,6 @@
 - [ ] More feedback on the skeleton
 - [ ] Error-state screenshots (rate limit, turn cap, timeout, refusal, conversation reset)
 - [ ] More tests: rate-limit countdown and turn-cap lock in the browser; SSE handler unit tests in `internal/server`
-- [ ] Optional: bundle DM Sans (OFL) for the Envato preset
+- [x] Bundle DM Sans (OFL, 36 KB) for the Envato preset; browser tests check it loads there and is never requested by the neutral theme
 - [ ] One real-provider run through the UI (billed, cents)
 - [ ] Specs (`docs/specs/ui.md`), README, results.md

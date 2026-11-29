@@ -120,6 +120,9 @@ func TestUnauthenticatedGetsNoProtectedContent(t *testing.T) {
 
 func TestPublicRoutesCarryNoProjectData(t *testing.T) {
 	h := newHarness(t)
+	if w := h.do("GET", "/static/fonts/dm-sans-latin-wght-normal.woff2", "", nil); w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" {
+		t.Errorf("font: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
 	for _, p := range []string{"/login", "/healthz", "/robots.txt", "/static/login.js", "/static/style.css"} {
 		if w := h.do("GET", p, "", nil); w.Code != 200 {
 			t.Errorf("GET %s: %d", p, w.Code)
