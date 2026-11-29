@@ -11,8 +11,13 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
+	"github.com/JoshTeperman/interview-project-agent/internal/egress"
+	"log/slog"
 	"math/big"
 	"net"
+	"net/http/httptest"
+	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +168,48 @@ func TestDialErrorHidesSecrets(t *testing.T) {
 	m := &SMTP{Host: "127.0.0.1", Port: port, User: "a@example.com", Pass: "pw-secret", Timeout: time.Second}
 	err := m.Send(context.Background(), "b@example.org", "s", "body-123456")
 	if err == nil || strings.Contains(err.Error(), "pw-secret") || strings.Contains(err.Error(), "123456") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+type mapResolver map[string]netip.Addr
+
+func (m mapResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
+	if a, ok := m[host]; ok {
+		return []netip.Addr{a}, nil
+	}
+	return nil, errors.New("no such host")
+}
+
+// SMTP through the egress proxy (M4): the message goes through, and a proxy
+// whose allowlist doesn't include the host refuses it.
+func TestSendThroughEgressProxy(t *testing.T) {
+	srv, pool := newFakeServer(t, true)
+	port := strconv.Itoa(srv.port())
+	proxy := func(allow string) string {
+		rules, err := egress.ParseRules(allow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &egress.Proxy{Rules: rules, Log: slog.New(slog.DiscardHandler),
+			Resolver: mapResolver{"smtp.test": netip.MustParseAddr("127.0.0.1")},
+			IsPublic: func(netip.Addr) bool { return true }} // the fake server is on loopback
+		hs := httptest.NewServer(p)
+		t.Cleanup(hs.Close)
+		return hs.URL
+	}
+	m := &SMTP{Host: "smtp.test", Port: srv.port(), User: "agent@example.com", Pass: "pw-secret",
+		TLSConfig: &tls.Config{RootCAs: pool, ServerName: "127.0.0.1"}, Proxy: proxy("smtp.test:" + port)}
+	if err := m.Send(context.Background(), "rev@example.org", "Your sign-in code", "Code: 123456"); err != nil {
+		t.Fatal(err)
+	}
+	if data := <-srv.data; !strings.Contains(data, "Code: 123456") {
+		t.Fatalf("data = %q", data)
+	}
+
+	m.Proxy = proxy("api.openai.com:443")
+	err := m.Send(context.Background(), "rev@example.org", "s", "b")
+	if err == nil || !strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "pw-secret") {
 		t.Fatalf("err = %v", err)
 	}
 }

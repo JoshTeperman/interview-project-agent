@@ -23,12 +23,12 @@ type openaiProvider struct {
 	base string
 }
 
-func newOpenAI(opts Options) *openaiProvider {
+func newOpenAI(opts Options, hc *http.Client) *openaiProvider {
 	base := openaiBaseURL
 	if opts.BaseURL != "" {
 		base = strings.TrimSuffix(opts.BaseURL, "/")
 	}
-	return &openaiProvider{http: &http.Client{Timeout: opts.Timeout}, opts: opts, base: base}
+	return &openaiProvider{http: hc, opts: opts, base: base}
 }
 
 func (p *openaiProvider) Name() string  { return OpenAI }
