@@ -2,12 +2,13 @@
 // codes are printed to the log instead of emailed, and the model is a scripted
 // fake unless -provider says otherwise. Never deploy it.
 //
-//	go run ./cmd/devserver                       # 127.0.0.1:8080, tiny-kv fixture, fake model
+//	go run ./cmd/devserver                       # 127.0.0.1:8090, tiny-kv fixture, fake model
 //	go run ./cmd/devserver -theme envato
 //	go run ./cmd/devserver -provider anthropic    # real model; needs ANTHROPIC_API_KEY (billed)
 //
 // Sign in with any address at example.com; the code appears in the log.
-// Open it from another machine through an SSH tunnel: ssh -L 8080:127.0.0.1:8080 <host>
+// Open it from another machine through an SSH tunnel: ssh -L 8090:127.0.0.1:8090 <host>
+// (Port 8090, because nginx already uses 127.0.0.1:8080 on the VPS.)
 package main
 
 import (
@@ -31,7 +32,7 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8080", "listen address (keep it on loopback unless inside an isolated network)")
+	addr := flag.String("addr", "127.0.0.1:8090", "listen address (keep it on loopback unless inside an isolated network)")
 	snap := flag.String("snapshot", "evaluation/fixtures/tiny-kv", "snapshot directory")
 	theme := flag.String("theme", config.ThemeNeutral, "UI theme: neutral or envato")
 	provider := flag.String("provider", "fake", "fake, openai, or anthropic (real providers are billed)")

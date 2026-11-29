@@ -2,7 +2,7 @@
 
 A private, read-only web chat for interviewers. They sign in with an emailed one-time code and ask about a project's code and the approach taken. Answers come from a read-only snapshot of the code and its paper trail. Each milestone's design and decisions are in [docs/changes](docs/changes), and built behaviour is in [docs/specs](docs/specs).
 
-> Status: M2 (snapshot and agent). Interviewers sign in with an emailed code and can ask questions through a JSON API (`POST /api/chat`); the chat UI arrives in M3 and deployment in M4. See [docs/specs/auth.md](docs/specs/auth.md) and [docs/specs/agent.md](docs/specs/agent.md).
+> Status: M3 (web UI). Interviewers sign in with an emailed code and chat in the browser, with live progress and cited answers. Deployment arrives in M4. See [docs/specs/ui.md](docs/specs/ui.md), [docs/specs/agent.md](docs/specs/agent.md), and [docs/specs/auth.md](docs/specs/auth.md).
 
 ## Configuration
 
