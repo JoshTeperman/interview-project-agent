@@ -1,0 +1,15 @@
+# Egress allowlist (004-D1). ./deploy/up.sh fills in ${SMTP_HOST} from .env and
+# writes deploy/generated/smokescreen-acl.yaml. Smokescreen matches host names
+# only; the host firewall (deploy/firewall.sh) limits ports to 443 and SMTP_PORT.
+version: v1
+services: []
+default:
+  project: interview-project-agent
+  action: enforce
+  allowed_domains:
+    - api.openai.com
+    - api.anthropic.com
+    - ${SMTP_HOST}
+    - "*.tailscale.com"            # control plane and DERP relays
+    - acme-v02.api.letsencrypt.org # the Funnel certificate
+  allowed_external_proxies: []     # refuse client-chosen upstream proxies

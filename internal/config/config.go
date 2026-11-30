@@ -81,6 +81,10 @@ type Config struct {
 	ToolOutputMaxChars       int // text one tool call may return to the model
 	OverviewMaxChars         int // size of the snapshot overview in the system prompt
 
+	// EgressProxy is the CONNECT proxy all outbound traffic goes through
+	// ("http://host:port"). Empty means direct connections (local runs).
+	EgressProxy string
+
 	// UITheme picks the UI palette: "neutral" (default) or "envato" (S-D12, U4).
 	UITheme string
 
@@ -136,6 +140,7 @@ func LoadFrom(getenv func(string) string) (*Config, error) {
 
 		TrustForwardedFor: l.bool("TRUST_FORWARDED_FOR", false),
 		UITheme:           strings.ToLower(l.str("UI_THEME", ThemeNeutral)),
+		EgressProxy:       l.str("EGRESS_PROXY", ""),
 	}
 
 	if len(c.AllowedDomains) == 0 && len(c.AllowedEmails) == 0 {
@@ -173,6 +178,9 @@ func LoadFrom(getenv func(string) string) (*Config, error) {
 		}
 	}
 
+	if c.EgressProxy != "" && (!strings.HasPrefix(c.EgressProxy, "http://") || strings.Count(c.EgressProxy, ":") != 2) {
+		l.fail("EGRESS_PROXY must look like http://host:port")
+	}
 	if c.UITheme != ThemeNeutral && c.UITheme != ThemeEnvato {
 		l.fail(fmt.Sprintf("UI_THEME must be %q or %q", ThemeNeutral, ThemeEnvato))
 	}

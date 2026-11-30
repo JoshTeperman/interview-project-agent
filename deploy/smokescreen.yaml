@@ -1,0 +1,21 @@
+# Smokescreen (github.com/stripe/smokescreen) v1: the only way out for the app
+# and its Tailscale sidecar (004-D1). See deploy/smokescreen-acl.yaml.tmpl.
+ip: 0.0.0.0
+port: 3128
+acl_file: /config/acl.yaml
+# Clients don't present certificates, so every request uses the ACL's default rule.
+allow_missing_role: true
+connect_timeout: 10s
+dns_timeout: 5s
+max_concurrent_connect_tunnels: 256
+# Smokescreen already refuses private, loopback, link-local (including cloud
+# metadata), CGNAT (the tailnet), ULA, NAT64, 6to4 and Teredo addresses. These
+# repeat the most important ones explicitly.
+deny_ranges:
+  - 10.0.0.0/8
+  - 100.64.0.0/10
+  - 127.0.0.0/8
+  - 169.254.0.0/16
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+  - fc00::/7

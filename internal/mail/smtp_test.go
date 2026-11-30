@@ -11,8 +11,12 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
+	"io"
 	"math/big"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +167,51 @@ func TestDialErrorHidesSecrets(t *testing.T) {
 	m := &SMTP{Host: "127.0.0.1", Port: port, User: "a@example.com", Pass: "pw-secret", Timeout: time.Second}
 	err := m.Send(context.Background(), "b@example.org", "s", "body-123456")
 	if err == nil || strings.Contains(err.Error(), "pw-secret") || strings.Contains(err.Error(), "123456") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// connectProxy is a minimal CONNECT proxy for tests: it tunnels to target,
+// or answers 403 when allow is false.
+func connectProxy(t *testing.T, allow bool, target string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect || !allow {
+			http.Error(w, "denied", http.StatusForbidden)
+			return
+		}
+		up, err := net.Dial("tcp", target)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		c, buf, _ := w.(http.Hijacker).Hijack()
+		c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
+		go func() { io.Copy(up, buf); up.Close() }()
+		io.Copy(c, up)
+		c.Close()
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// SMTP through the egress proxy (M4): the message goes through a proxy that
+// allows it, and a proxy that refuses gives an error without the password.
+func TestSendThroughEgressProxy(t *testing.T) {
+	srv, pool := newFakeServer(t, true)
+	target := net.JoinHostPort("127.0.0.1", strconv.Itoa(srv.port()))
+	m := &SMTP{Host: "smtp.test", Port: srv.port(), User: "agent@example.com", Pass: "pw-secret",
+		TLSConfig: &tls.Config{RootCAs: pool, ServerName: "127.0.0.1"}, Proxy: connectProxy(t, true, target)}
+	if err := m.Send(context.Background(), "rev@example.org", "Your sign-in code", "Code: 123456"); err != nil {
+		t.Fatal(err)
+	}
+	if data := <-srv.data; !strings.Contains(data, "Code: 123456") {
+		t.Fatalf("data = %q", data)
+	}
+
+	m.Proxy = connectProxy(t, false, target)
+	err := m.Send(context.Background(), "rev@example.org", "s", "b")
+	if err == nil || !strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "pw-secret") {
 		t.Fatalf("err = %v", err)
 	}
 }

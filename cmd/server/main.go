@@ -40,7 +40,7 @@ func main() {
 	}
 	provider, err := llm.New(llm.Options{
 		Provider: cfg.LLMProvider, Model: cfg.LLMModel, APIKey: cfg.APIKey(),
-		MaxOutputTokens: int64(cfg.LLMMaxOutputTokens), Timeout: cfg.LLMTimeout,
+		MaxOutputTokens: int64(cfg.LLMMaxOutputTokens), Timeout: cfg.LLMTimeout, Proxy: cfg.EgressProxy,
 	})
 	if err != nil {
 		fatal(log, "cannot set up the LLM provider", err)
@@ -57,7 +57,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	sender := &mail.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Pass: cfg.SMTPPass, FromName: cfg.SMTPFromName}
+	sender := &mail.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Pass: cfg.SMTPPass, FromName: cfg.SMTPFromName, Proxy: cfg.EgressProxy}
 	authSvc := auth.New(cfg, sender, log, nil)
 	go authSvc.RunPruner(ctx, time.Minute)
 	chatSvc := chat.New(ag, provider, qlog, log, chat.Options{

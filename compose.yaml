@@ -1,22 +1,107 @@
-# App container skeleton. M4 adds the Tailscale Funnel sidecar and the egress
-# firewall; until then no port is published.
+# Production stack (M4, S-D5). Bring it up with ./deploy/up.sh, never directly:
+# that script also applies the host firewall.
+#
+#   netns (pause) ── owns one network stack on the internal network (no route out)
+#     ├── tailscale: Funnel :443 → 127.0.0.1:8080
+#     └── app: listens on 127.0.0.1:8080
+#   egress (Smokescreen): internal network + br-ipa-egress → internet, allowlisted hosts only
+#
+# No ports are published. A pause container owns the network stack that the
+# app and Tailscale share, so either can restart without breaking the other.
+# The app listens on 127.0.0.1:8080 in that stack, so only Tailscale
+# Serve/Funnel can reach it. The app and Tailscale reach the internet only through the egress
+# proxy (Smokescreen), which allows CONNECT to allowlisted hosts on public addresses only.
+name: interview-project-agent
+
+networks:
+  internal:
+    internal: true
+  egress:
+    driver_opts:
+      com.docker.network.bridge.name: br-ipa-egress
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24 # fixed, so deploy/firewall.sh can match it
+
+volumes:
+  tailscale-state: {}
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
 services:
+  netns:
+    <<: *hardening
+    # Holds the shared network stack and does nothing else. registry.k8s.io/pause:3.10, pinned.
+    image: registry.k8s.io/pause@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a
+    hostname: ${TS_HOSTNAME:?set TS_HOSTNAME in .env}
+    networks: [internal]
+    mem_limit: 16m
+    memswap_limit: 16m
+    pids_limit: 8
+
+  egress:
+    <<: *hardening
+    # Smokescreen v1.0.1 (Stripe), pinned by digest; runs as 65532.
+    image: ghcr.io/stripe/smokescreen@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8
+    command: ["--config-file", "/config/smokescreen.yaml"]
+    volumes:
+      - ./deploy/smokescreen.yaml:/config/smokescreen.yaml:ro
+      - ./deploy/generated/smokescreen-acl.yaml:/config/acl.yaml:ro # rendered by deploy/up.sh
+    networks: [internal, egress]
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+
+  tailscale:
+    <<: *hardening
+    # v1.104.7, pinned by digest.
+    image: tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    network_mode: service:netns
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true" # no tun device, no extra capabilities; the app can't route into the tailnet
+      TS_ACCEPT_DNS: "false"
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_EXTRA_ARGS: "--advertise-tags=${TS_TAG:-tag:interview-agent}"
+      TS_TAILSCALED_EXTRA_ARGS: "--no-logs-no-support"
+      HTTPS_PROXY: http://egress:3128
+      HTTP_PROXY: http://egress:3128
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./deploy/serve.json:/config/serve.json:ro
+    tmpfs:
+      - /tmp
+      - /var/run/tailscale
+    depends_on: [netns, egress]
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 128
+
   app:
+    <<: *hardening
     build: .
     image: interview-project-agent:latest
+    network_mode: service:netns
     env_file: .env
     environment:
+      LISTEN_ADDR: 127.0.0.1:8080
       SNAPSHOT_DIR: /snapshot
       DATA_DIR: /data
+      EGRESS_PROXY: http://egress:3128
+      # Only Tailscale Serve can reach 127.0.0.1:8080, and it sets X-Forwarded-For.
+      TRUST_FORWARDED_FOR: "true"
     volumes:
       # The snapshot is copied onto the host with scp/rsync and mounted read-only (S-D11).
       - ${SNAPSHOT_HOST_DIR:?set SNAPSHOT_HOST_DIR to the snapshot directory on the host}:/snapshot:ro
       - ${DATA_HOST_DIR:-./data}:/data
     user: "65532:65532"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    depends_on: [netns, tailscale, egress]
     mem_limit: 256m
     memswap_limit: 256m
     pids_limit: 128
-    restart: unless-stopped

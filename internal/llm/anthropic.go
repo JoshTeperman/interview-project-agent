@@ -25,12 +25,12 @@ type anthropicProvider struct {
 	base string
 }
 
-func newAnthropic(opts Options) *anthropicProvider {
+func newAnthropic(opts Options, hc *http.Client) *anthropicProvider {
 	base := anthropicBaseURL
 	if opts.BaseURL != "" {
 		base = strings.TrimSuffix(opts.BaseURL, "/")
 	}
-	return &anthropicProvider{http: &http.Client{Timeout: opts.Timeout}, opts: opts, base: base}
+	return &anthropicProvider{http: hc, opts: opts, base: base}
 }
 
 func (p *anthropicProvider) Name() string  { return Anthropic }

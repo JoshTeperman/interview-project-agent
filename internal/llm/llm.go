@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -100,6 +102,25 @@ type Options struct {
 	MaxOutputTokens int64
 	Timeout         time.Duration // per model call
 	BaseURL         string        // tests only; empty means the vendor default
+	// Proxy, if set, is the egress CONNECT proxy ("http://host:port") every
+	// request goes through (M4). Empty means direct connections.
+	Proxy string
+}
+
+// httpClient returns the client a provider uses: the per-attempt timeout, and
+// the egress proxy when one is configured. Environment proxy variables are
+// ignored, so the proxy is only ever what the config says.
+func httpClient(opts Options) (*http.Client, error) {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	if opts.Proxy != "" {
+		u, err := url.Parse(opts.Proxy)
+		if err != nil || u.Scheme != "http" || u.Host == "" {
+			return nil, fmt.Errorf("llm: proxy must look like http://host:port")
+		}
+		tr.Proxy = http.ProxyURL(u)
+	}
+	return &http.Client{Timeout: opts.Timeout, Transport: tr}, nil
 }
 
 // New returns the provider named in opts.
@@ -107,11 +128,15 @@ func New(opts Options) (Provider, error) {
 	if opts.APIKey == "" || opts.Model == "" || opts.MaxOutputTokens <= 0 || opts.Timeout <= 0 {
 		return nil, errors.New("llm: api key, model, max output tokens, and timeout are required")
 	}
+	hc, err := httpClient(opts)
+	if err != nil {
+		return nil, err
+	}
 	switch opts.Provider {
 	case OpenAI:
-		return newOpenAI(opts), nil
+		return newOpenAI(opts, hc), nil
 	case Anthropic:
-		return newAnthropic(opts), nil
+		return newAnthropic(opts, hc), nil
 	default:
 		return nil, fmt.Errorf("llm: unknown provider %q", opts.Provider)
 	}

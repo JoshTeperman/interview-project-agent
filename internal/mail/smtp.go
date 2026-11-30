@@ -34,6 +34,9 @@ type SMTP struct {
 	TLSConfig *tls.Config
 	// Timeout bounds the whole exchange. Zero means 30 seconds.
 	Timeout time.Duration
+	// Proxy, if set, is the egress CONNECT proxy ("http://host:port") the
+	// connection goes through (M4). Empty means a direct connection.
+	Proxy string
 }
 
 // ErrNoStartTLS is returned when the server does not offer STARTTLS.
@@ -50,7 +53,13 @@ func (s *SMTP) Send(ctx context.Context, to, subject, body string) error {
 	defer cancel()
 
 	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	var conn net.Conn
+	var err error
+	if s.Proxy != "" {
+		conn, err = dialVia(ctx, s.Proxy, addr)
+	} else {
+		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	}
 	if err != nil {
 		return fmt.Errorf("smtp dial: %w", err)
 	}
