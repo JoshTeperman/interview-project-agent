@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/JoshTeperman/interview-project-agent/internal/egress"
 	"mime"
 	"net"
 	"net/mail"
@@ -57,7 +56,7 @@ func (s *SMTP) Send(ctx context.Context, to, subject, body string) error {
 	var conn net.Conn
 	var err error
 	if s.Proxy != "" {
-		conn, err = egress.DialVia(ctx, s.Proxy, addr)
+		conn, err = dialVia(ctx, s.Proxy, addr)
 	} else {
 		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 	}

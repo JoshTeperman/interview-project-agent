@@ -11,12 +11,11 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
-	"github.com/JoshTeperman/interview-project-agent/internal/egress"
-	"log/slog"
+	"io"
 	"math/big"
 	"net"
+	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
@@ -172,34 +171,37 @@ func TestDialErrorHidesSecrets(t *testing.T) {
 	}
 }
 
-type mapResolver map[string]netip.Addr
-
-func (m mapResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
-	if a, ok := m[host]; ok {
-		return []netip.Addr{a}, nil
-	}
-	return nil, errors.New("no such host")
+// connectProxy is a minimal CONNECT proxy for tests: it tunnels to target,
+// or answers 403 when allow is false.
+func connectProxy(t *testing.T, allow bool, target string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect || !allow {
+			http.Error(w, "denied", http.StatusForbidden)
+			return
+		}
+		up, err := net.Dial("tcp", target)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		c, buf, _ := w.(http.Hijacker).Hijack()
+		c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
+		go func() { io.Copy(up, buf); up.Close() }()
+		io.Copy(c, up)
+		c.Close()
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
 }
 
-// SMTP through the egress proxy (M4): the message goes through, and a proxy
-// whose allowlist doesn't include the host refuses it.
+// SMTP through the egress proxy (M4): the message goes through a proxy that
+// allows it, and a proxy that refuses gives an error without the password.
 func TestSendThroughEgressProxy(t *testing.T) {
 	srv, pool := newFakeServer(t, true)
-	port := strconv.Itoa(srv.port())
-	proxy := func(allow string) string {
-		rules, err := egress.ParseRules(allow)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p := &egress.Proxy{Rules: rules, Log: slog.New(slog.DiscardHandler),
-			Resolver: mapResolver{"smtp.test": netip.MustParseAddr("127.0.0.1")},
-			IsPublic: func(netip.Addr) bool { return true }} // the fake server is on loopback
-		hs := httptest.NewServer(p)
-		t.Cleanup(hs.Close)
-		return hs.URL
-	}
+	target := net.JoinHostPort("127.0.0.1", strconv.Itoa(srv.port()))
 	m := &SMTP{Host: "smtp.test", Port: srv.port(), User: "agent@example.com", Pass: "pw-secret",
-		TLSConfig: &tls.Config{RootCAs: pool, ServerName: "127.0.0.1"}, Proxy: proxy("smtp.test:" + port)}
+		TLSConfig: &tls.Config{RootCAs: pool, ServerName: "127.0.0.1"}, Proxy: connectProxy(t, true, target)}
 	if err := m.Send(context.Background(), "rev@example.org", "Your sign-in code", "Code: 123456"); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +209,7 @@ func TestSendThroughEgressProxy(t *testing.T) {
 		t.Fatalf("data = %q", data)
 	}
 
-	m.Proxy = proxy("api.openai.com:443")
+	m.Proxy = connectProxy(t, false, target)
 	err := m.Send(context.Background(), "rev@example.org", "s", "b")
 	if err == nil || !strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "pw-secret") {
 		t.Fatalf("err = %v", err)

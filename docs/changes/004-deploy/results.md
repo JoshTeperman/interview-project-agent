@@ -2,9 +2,24 @@
 
 ## Unit tests
 
-`go test -race ./...` passes. New: `internal/egress` (allowlist parsing and matching, including suffix tricks; public-address classification across private, CGNAT/tailnet, metadata, ULA, and IPv4-mapped forms; a working tunnel; refusals for non-allowlisted hosts, wrong ports, raw addresses, names resolving to loopback or metadata, and names mixing public and private answers; plain HTTP refused) and `internal/mail` (SMTP through the proxy works; a proxy without the SMTP host refuses it and the error has no password).
+`go test -race ./...` passes. `internal/mail` tests SMTP through a CONNECT proxy, and that a refusing proxy gives an error without the password. (The first version had its own proxy with unit tests; it was replaced by Smokescreen after review.)
 
-## Dry run on the VPS (29 Nov 2026, no Tailscale login, placeholder `.env`)
+## Dry run with Smokescreen (30 Nov 2026, no Tailscale login, placeholder `.env`)
+
+Smokescreen v1.0.1 replaced the hand-written proxy. `./deploy/verify.sh`, 13 of 13 checks pass:
+
+| Check | Result |
+| --- | --- |
+| The app answers on `127.0.0.1:8080` inside its network stack | PASS |
+| Direct HTTPS from the app's stack has no route | PASS |
+| Smokescreen refuses `example.com:443` and `100.100.100.100:443` (logged as `allow: false`) | PASS |
+| Smokescreen allows `api.anthropic.com:443`, `api.openai.com:443`, a DERP relay (`derp1.tailscale.com:443`), and `smtp.gmail.com:587` (SMTP `220` greeting) | PASS |
+| `api.openai.com:80` is blocked: Smokescreen allows the host (it matches names, not ports) and the host firewall drops the dial (`Timed out connecting to remote host`) | PASS |
+| From the egress bridge: port 80 dropped; the host and its tailnet address unreachable; HTTPS to the internet passes | PASS |
+
+Tailscale reached its control plane through Smokescreen. Idle memory: app 1.8 MB, Smokescreen 5.5 MB, pause 1 MB, Tailscale 16 MB. `./deploy/down.sh --purge` again left nothing behind.
+
+## First dry run, with the hand-written proxy (29 Nov 2026)
 
 The stack ran with the fixture snapshot and placeholder credentials. Without an auth key Tailscale only waited for a login, so no node was created and nothing was published. `./deploy/verify.sh`:
 

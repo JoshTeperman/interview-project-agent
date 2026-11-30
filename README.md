@@ -27,7 +27,7 @@ go run ./cmd/compare -snapshot evaluation/fixtures/tiny-kv -questions evaluation
 
 ## Deploy
 
-The production stack runs the app behind its own Tailscale Funnel node, with no published ports and outbound traffic limited to an allowlist (OpenAI, Anthropic, the SMTP host, and Tailscale itself) through an egress proxy. See [docs/specs/deploy.md](docs/specs/deploy.md).
+The production stack runs the app behind its own Tailscale Funnel node, with no published ports and outbound traffic limited to an allowlist (OpenAI, Anthropic, the SMTP host, and Tailscale itself) through an egress proxy ([Smokescreen](https://github.com/stripe/smokescreen)). See [docs/specs/deploy.md](docs/specs/deploy.md).
 
 ```sh
 cp .env.example .env                        # then fill it in

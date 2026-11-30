@@ -20,6 +20,13 @@ if ! docker volume inspect interview-project-agent_tailscale-state >/dev/null 2>
   exit 1
 fi
 
+# Fill the SMTP host into the egress allowlist.
+SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+case "$SMTP_HOST" in *[!A-Za-z0-9.-]*|"") echo "SMTP_HOST must be a plain host name" >&2; exit 1 ;; esac
+mkdir -p deploy/generated
+sed "s/\${SMTP_HOST}/$SMTP_HOST/" deploy/smokescreen-acl.yaml.tmpl > deploy/generated/smokescreen-acl.yaml
+chmod 0644 deploy/generated/smokescreen-acl.yaml
+
 docker compose build
 docker compose up -d --remove-orphans egress   # creates the networks, including br-ipa-egress
 ./deploy/firewall.sh

@@ -4,13 +4,13 @@
 #   netns (pause) ── owns one network stack on the internal network (no route out)
 #     ├── tailscale: Funnel :443 → 127.0.0.1:8080
 #     └── app: listens on 127.0.0.1:8080
-#   egress: internal network + br-ipa-egress → internet, allowlisted host:port only
+#   egress (Smokescreen): internal network + br-ipa-egress → internet, allowlisted hosts only
 #
 # No ports are published. A pause container owns the network stack that the
 # app and Tailscale share, so either can restart without breaking the other.
 # The app listens on 127.0.0.1:8080 in that stack, so only Tailscale
 # Serve/Funnel can reach it. The app and Tailscale reach the internet only through the egress
-# proxy, which allows CONNECT to EGRESS_ALLOW and public addresses only.
+# proxy (Smokescreen), which allows CONNECT to allowlisted hosts on public addresses only.
 name: interview-project-agent
 
 networks:
@@ -45,14 +45,12 @@ services:
 
   egress:
     <<: *hardening
-    build: .
-    image: interview-project-agent:latest
-    entrypoint: ["/egressproxy"]
-    user: "65532:65532"
-    environment:
-      # The app's destinations, then Tailscale's (control plane and DERP relays
-      # on *.tailscale.com, Let's Encrypt for the Funnel certificate).
-      EGRESS_ALLOW: "api.openai.com:443,api.anthropic.com:443,${SMTP_HOST:-smtp.gmail.com}:${SMTP_PORT:-587},*.tailscale.com:443,acme-v02.api.letsencrypt.org:443"
+    # Smokescreen v1.0.1 (Stripe), pinned by digest; runs as 65532.
+    image: ghcr.io/stripe/smokescreen@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8
+    command: ["--config-file", "/config/smokescreen.yaml"]
+    volumes:
+      - ./deploy/smokescreen.yaml:/config/smokescreen.yaml:ro
+      - ./deploy/generated/smokescreen-acl.yaml:/config/acl.yaml:ro # rendered by deploy/up.sh
     networks: [internal, egress]
     mem_limit: 64m
     memswap_limit: 64m
@@ -87,6 +85,7 @@ services:
 
   app:
     <<: *hardening
+    build: .
     image: interview-project-agent:latest
     network_mode: service:netns
     env_file: .env

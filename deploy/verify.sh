@@ -32,6 +32,8 @@ check "proxy refuses example.com:443"                       blocked via_proxy ht
 check "proxy refuses 100.100.100.100 (tailnet)"             blocked via_proxy https://100.100.100.100
 check "proxy allows api.anthropic.com:443"                  ok      via_proxy https://api.anthropic.com/
 check "proxy allows api.openai.com:443"                     ok      via_proxy https://api.openai.com/
+check "proxy allows a Tailscale DERP relay (derp1.tailscale.com:443)" ok  via_proxy https://derp1.tailscale.com/
+check "an allowed host on port 80 is blocked (the firewall limits ports)" blocked via_proxy -p http://api.openai.com:80/
 check "proxy allows $SMTP_HOST:587 (SMTP greeting)"         ok      sh -c "docker run --rm --network container:$TS $CURL -sS -m 10 -x http://egress:3128 -p telnet://$SMTP_HOST:587 </dev/null | grep -q '^220'"
 
 echo "Layer 2: egress bridge (host firewall)"
