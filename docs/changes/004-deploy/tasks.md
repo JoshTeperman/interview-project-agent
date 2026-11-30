@@ -9,4 +9,4 @@
 - [ ] Josh: tailnet policy (tag owner, `funnel` node attribute), a tagged auth key, `.env` values, the snapshot, go-ahead
 - [ ] Go live; confirm `X-Forwarded-For` from Funnel; run `verify.sh` against the live stack
 - [ ] Verification checklist (Master Chief): Gmail deliverability, switching OpenAI and Anthropic, tailnet isolation, R8
-- [ ] Decide: persist the firewall across reboots (systemd unit)
+- [x] Persist the firewall across reboots: `ipa-egress-firewall.service` (installed by `up.sh`; tested install, restore after a manual flush, reinstall, and clean uninstall)

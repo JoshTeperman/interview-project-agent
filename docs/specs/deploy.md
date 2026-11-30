@@ -17,7 +17,7 @@ Smokescreen (`deploy/smokescreen.yaml`) listens on port 3128. Its ACL (`deploy/s
 
 Smokescreen matches host names, not ports; the host firewall limits ports.
 
-`deploy/firewall.sh` adds the host layer for `br-ipa-egress`: `INPUT` drops everything from the bridge; a `DOCKER-USER` jump to `IPA-EGRESS` drops the tailnet and private ranges and allows only TCP 443 and `SMTP_PORT` (default 587). Rules aren't persisted across reboots; run `./deploy/up.sh` after a reboot.
+`deploy/firewall.sh` adds the host layer for `br-ipa-egress`: `INPUT` drops everything from the bridge; a `DOCKER-USER` jump to `IPA-EGRESS` drops the tailnet and private ranges and allows only TCP 443 and `SMTP_PORT` (default 587). `./deploy/firewall.sh install` (run by `up.sh`) also installs `ipa-egress-firewall.service`: a copy of the script in `/usr/local/sbin`, run at boot before `docker.service` (wanted by Docker, not required, so a failure can't stop Docker). `./deploy/firewall.sh uninstall` (run by `down.sh --purge`) removes the unit, the copy, and the rules.
 
 ## Commands
 

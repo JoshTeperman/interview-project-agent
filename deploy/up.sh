@@ -29,6 +29,6 @@ chmod 0644 deploy/generated/smokescreen-acl.yaml
 
 docker compose build
 docker compose up -d --remove-orphans egress   # creates the networks, including br-ipa-egress
-./deploy/firewall.sh
+./deploy/firewall.sh install   # applies now and on every boot
 docker compose up -d --remove-orphans
 echo "started; check with: docker compose ps && docker compose logs -f tailscale"

@@ -19,6 +19,10 @@ Smokescreen v1.0.1 replaced the hand-written proxy. `./deploy/verify.sh`, 13 of 
 
 Tailscale reached its control plane through Smokescreen. Idle memory: app 1.8 MB, Smokescreen 5.5 MB, pause 1 MB, Tailscale 16 MB. `./deploy/down.sh --purge` again left nothing behind.
 
+## Firewall unit (30 Nov 2026)
+
+`./deploy/firewall.sh install`: `ipa-egress-firewall.service` enabled and active, ordered before `docker.service`, wanted (not required) by it. After the rules were removed by hand, restarting the unit put them back. A second install left no stale links. `uninstall` removed the unit, the `/usr/local/sbin` copy, and the rules; Docker kept no reference to it. A real reboot wasn't tested (restarting Docker would restart every container on the VPS). The unit is left uninstalled until go-live.
+
 ## First dry run, with the hand-written proxy (29 Nov 2026)
 
 The stack ran with the fixture snapshot and placeholder credentials. Without an auth key Tailscale only waited for a login, so no node was created and nothing was published. `./deploy/verify.sh`:
