@@ -36,3 +36,13 @@ docker compose up -d
 The image build needs BuildKit (`docker-buildx`). Go's build cache persists between builds, so only the first build compiles the standard library (about a minute on a 2-vCPU VPS); later builds take seconds. `docker builder prune` clears the cache.
 
 The container runs as a non-root user (uid 65532) on a read-only root filesystem, with all capabilities dropped and a 256 MB memory cap. The snapshot directory (`SNAPSHOT_HOST_DIR`) is mounted read-only at `/snapshot`, and `DATA_HOST_DIR` is mounted writable at `/data`.
+
+
+## Screenshots
+
+[WIP]
+
+<img width="780" height="1688" alt="image" src="https://github.com/user-attachments/assets/6f9978d8-b6f5-42c0-980d-5a86919e8921" />
+<img width="2560" height="1600" alt="image" src="https://github.com/user-attachments/assets/a02e87f2-2058-4cdb-8b0f-7e63ab58f894" />
+<img width="780" height="1688" alt="image" src="https://github.com/user-attachments/assets/2726b951-a73a-4a23-8caf-9fda267efc4f" />
+<img width="780" height="1688" alt="image" src="https://github.com/user-attachments/assets/8152e500-1da0-4586-81e5-ced3f52d1176" />
